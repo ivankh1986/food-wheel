@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>شو نطبخ اليوم؟</title>
+<meta name="claude:search" content="A spinning wheel of home-cooked dishes that picks a random meal when tapped. Colourful slices with Arabic dish names spin and slow down under a pointer, then the chosen dish appears in large type. Like a wheel of fortune or random picker for deciding what to cook.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbefd9,#22130e);--ink:light-dark(#2a140c,#fbefd9);--red:#c8361f;--muted:light-dark(#7a5a48,#c9a98f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Cairo,Tahoma,sans-serif;overflow-x:clip;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:20px 16px 32px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+h1{font-size:clamp(30px,8vw,46px);line-height:1.05;margin:4px 0 14px;font-weight:800;text-align:center}
+html,body{overflow-x:hidden;max-width:100%}
+.wrap{position:relative;width:min(88vw,520px);aspect-ratio:1}
+.disc{position:absolute;inset:0;border-radius:50%;overflow:hidden;box-shadow:0 0 0 8px var(--ink),0 14px 40px rgba(0,0,0,.3);transform:translateZ(0)}
+#wheel{width:100%;height:100%;display:block;transition:transform 5.2s cubic-bezier(.12,.7,.1,1);cursor:pointer;will-change:transform}
+#res{width:100%;max-width:520px;overflow-wrap:anywhere}
+.pin{position:absolute;top:-18px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:18px solid transparent;border-right:18px solid transparent;border-top:36px solid var(--red);filter:drop-shadow(0 3px 2px rgba(0,0,0,.35));z-index:2}
+.hub{position:absolute;inset:0;margin:auto;width:16%;height:16%;border-radius:50%;background:var(--ink);border:5px solid var(--bg);pointer-events:none}
+#go{margin-top:26px;font:800 22px Cairo,sans-serif;background:var(--red);color:#fff;border:0;border-radius:999px;padding:12px 48px;min-height:52px;cursor:pointer;box-shadow:0 6px 0 #8a2212}
+#go:active{transform:translateY(3px);box-shadow:0 3px 0 #8a2212}
+#go:disabled{opacity:.6}
+#go:focus-visible{outline:3px solid var(--ink);outline-offset:4px}
+#res{margin-top:22px;text-align:center;min-height:90px}
+#res small{display:block;color:var(--muted);font-size:15px}
+#res b{display:block;font-size:clamp(30px,9vw,48px);line-height:1.15;color:var(--red)}
+#res.pop b{animation:pop .5s ease}
+@keyframes pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.1)}100%{transform:scale(1);opacity:1}}
+</style>
+<h1>شو نطبخ اليوم؟</h1>
+<div class="wrap">
+  <div class="pin"></div>
+  <div class="disc"><canvas id="wheel" aria-label="دولاب الطبخات"></canvas></div>
+  <div class="hub"></div>
+</div>
+<button id="go">لفّ الدولاب</button>
+<div id="res" aria-live="polite"><small>اضغط على الزر أو على الدولاب</small></div>
+
+<script>
+{
+const dishes=["مغربية","مطبق","بازيلاء","ملوخية","مجدرة","لوبية","شيشبرك","لبن إمه","سمك","مشاوي","فريكة","لازانيا","معكرونة","كفتة","فول أخضر","بامية","شاورما","كبة بلبن","خزاع عوف","همبرجر","روستو","ملفوف","كوسا بندورة / لبن","قرع وباذنجان","كوسا وورق","مقلوبة قرنبيط","صينية بطاطا","بطاطا مع لحمة","كفتة مع خضرة بالفرن","بيتسا","لحمة وأرضي شوكي","كبة","عدس","دجاج مع خضرة بالفرن","حمص ولحمة","بيض وبطاطا","رولادة دجاج وأرز","لفات دجاج","شيخ المحشي","حمص وفول","مقلوبة"];
+const cols=["#c8361f","#f0a30a","#5f7f1e","#6b2a55","#e0662a","#2f6b6b"];
+const cv=document.getElementById('wheel'),ctx=cv.getContext('2d'),btn=document.getElementById('go'),res=document.getElementById('res');
+const n=dishes.length,a=360/n;
+let rot=0,spinning=false;
+function color(i){let c=i%cols.length;if(i===n-1&&c===0)c=2;return cols[c]}
+function draw(){
+  const s=cv.clientWidth,d=window.devicePixelRatio||1;
+  cv.width=s*d;cv.height=s*d;ctx.setTransform(d,0,0,d,0,0);
+  const r=s/2;ctx.clearRect(0,0,s,s);
+  dishes.forEach((t,i)=>{
+    const st=(i*a-90)*Math.PI/180,en=((i+1)*a-90)*Math.PI/180;
+    ctx.beginPath();ctx.moveTo(r,r);ctx.arc(r,r,r,st,en);ctx.closePath();
+    ctx.fillStyle=color(i);ctx.fill();
+    ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=1;ctx.stroke();
+    ctx.save();ctx.translate(r,r);ctx.rotate((st+en)/2);
+    ctx.fillStyle='#fff';ctx.textAlign='right';ctx.textBaseline='middle';
+    let fs=Math.max(9,r*0.058);ctx.font=`600 ${fs}px Cairo, Tahoma, sans-serif`;
+    const max=r*0.74;while(ctx.measureText(t).width>max&&fs>7){fs-=.5;ctx.font=`600 ${fs}px Cairo, Tahoma, sans-serif`}
+    ctx.fillText(t,r*0.95,0);ctx.restore();
+  });
+}
+function spin(){
+  if(spinning)return;spinning=true;btn.disabled=true;
+  res.className='';res.innerHTML='<small>عم يلف…</small>';
+  const i=Math.floor(Math.random()*n);
+  const jit=(Math.random()-.5)*a*0.7;
+  const target=((360-((i+.5)*a+jit))%360+360)%360;
+  const cur=((rot%360)+360)%360;
+  rot+=((target-cur+360)%360)+360*6;
+  cv.style.transform=`rotate(${rot}deg)`;
+  const done=()=>{spinning=false;btn.disabled=false;
+    res.innerHTML='<small>اليوم منطبخ</small><b></b>';res.querySelector('b').textContent=dishes[i];
+    void res.offsetWidth;res.className='pop'};
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches)done();
+  else setTimeout(done,5300);
+}
+btn.addEventListener('click',spin);cv.addEventListener('click',spin);
+const ro=new ResizeObserver(draw);ro.observe(cv);
+document.fonts&&document.fonts.ready.then(draw);
+}
+</script>
+</body>
+</html>
