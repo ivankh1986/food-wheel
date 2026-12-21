@@ -200,17 +200,23 @@ function refresh(){draw();renderChips();btn.disabled=spinning||!dishes.length;if
 
 // sound (Web Audio, no files)
 let ac=null,soundOn=(()=>{try{return localStorage.getItem('fw-sound')!=='off'}catch(e){return true}})();
-function audio(){if(!soundOn)return null;try{if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}catch(e){ac=null}return ac}
+const SILENT='data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';let unlocked=false,master=null;
+try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+function audio(){if(!soundOn)return null;try{if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=1.6;master.connect(ac.destination)}if(ac.state!=='running')ac.resume().catch(()=>{})}catch(e){ac=null}return ac}
+function unlock(){if(unlocked||!soundOn)return;const a=audio();if(!a)return;unlocked=true;
+  try{const el=new Audio(SILENT);el.setAttribute('playsinline','');el.volume=0.01;el.play().catch(()=>{})}catch(e){}
+  try{const b=a.createBuffer(1,1,22050),src=a.createBufferSource();src.buffer=b;src.connect(a.destination);src.start(0)}catch(e){}}
+for(const ev of['pointerdown','touchend','click','keydown'])addEventListener(ev,unlock,true);
 function tone(f,t0,dur,type,vol,f2){const a=ac;if(!a)return;const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t0);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t0+dur);
-  g.gain.setValueAtTime(0.0001,t0);g.gain.exponentialRampToValueAtTime(vol,t0+0.008);g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);o.connect(g).connect(a.destination);o.start(t0);o.stop(t0+dur+0.02)}
-function tickSound(){if(!soundOn||!ac)return;const t=ac.currentTime;tone(2200,t,0.035,'square',0.08,900);tone(600,t,0.05,'triangle',0.12,300)}
+  g.gain.setValueAtTime(0.0001,t0);g.gain.exponentialRampToValueAtTime(vol,t0+0.008);g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);o.connect(g).connect(master||a.destination);o.start(t0);o.stop(t0+dur+0.02)}
+function tickSound(){if(!soundOn||!ac||ac.state!=='running')return;const t=ac.currentTime;tone(2200,t,0.04,'square',0.18,900);tone(650,t,0.06,'triangle',0.3,300)}
 function winSound(){if(!soundOn||!audio())return;const t=ac.currentTime+0.02;
-  [523.25,659.25,783.99,1046.5].forEach((f,k)=>tone(f,t+k*0.11,0.22,'triangle',0.22));
-  [523.25,659.25,783.99,1046.5].forEach(f=>tone(f,t+0.48,0.9,'triangle',0.13));
-  [1568,2093,2637,3136].forEach((f,k)=>tone(f,t+0.5+k*0.07,0.25,'sine',0.06))}
+  [523.25,659.25,783.99,1046.5].forEach((f,k)=>{tone(f,t+k*0.11,0.25,'triangle',0.4);tone(f*2,t+k*0.11,0.2,'sine',0.1)});
+  [523.25,659.25,783.99,1046.5].forEach(f=>tone(f,t+0.48,1,'sawtooth',0.07));[523.25,659.25,783.99,1046.5].forEach(f=>tone(f,t+0.48,1,'triangle',0.2));
+  [1568,2093,2637,3136].forEach((f,k)=>tone(f,t+0.5+k*0.07,0.3,'sine',0.12))}
 function setSound(on){soundOn=on;try{localStorage.setItem('fw-sound',on?'on':'off')}catch(e){}const b=$('sndBtn');b.textContent=on?'صوت: شغّال':'صوت: مطفي';b.setAttribute('aria-pressed',on)}
 setSound(soundOn);
-$('sndBtn').addEventListener('click',()=>{setSound(!soundOn);if(soundOn){audio();tickSound()}});
+$('sndBtn').addEventListener('click',()=>{setSound(!soundOn);if(soundOn){unlocked=false;unlock();setTimeout(tickSound,60)}});
 
 // pointer ticks while spinning
 let lastSlice=-1,tickOn=false;
