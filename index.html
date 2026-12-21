@@ -98,6 +98,7 @@ form button{min-height:48px;padding:8px 22px;border-radius:14px;border:0;backgro
 <div class="tools">
   <button id="addBtn" aria-expanded="false" aria-controls="addPanel">+ زيد أكلة</button>
   <button id="delBtn" aria-expanded="false" aria-controls="delPanel">− شيل أكلة</button>
+  <button id="sndBtn" aria-pressed="true">صوت: شغّال</button>
 </div>
 <div class="panel" id="addPanel" hidden>
   <h2>زيد أكلة على الدولاب</h2>
@@ -197,6 +198,20 @@ function renderChips(){
 }
 function refresh(){draw();renderChips();btn.disabled=spinning||!dishes.length;if(!dishes.length&&!spinning){res.className='';res.innerHTML='<small>الدولاب فاضي، زيد أكلات</small>'}}
 
+// sound (Web Audio, no files)
+let ac=null,soundOn=(()=>{try{return localStorage.getItem('fw-sound')!=='off'}catch(e){return true}})();
+function audio(){if(!soundOn)return null;try{if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}catch(e){ac=null}return ac}
+function tone(f,t0,dur,type,vol,f2){const a=ac;if(!a)return;const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t0);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t0+dur);
+  g.gain.setValueAtTime(0.0001,t0);g.gain.exponentialRampToValueAtTime(vol,t0+0.008);g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);o.connect(g).connect(a.destination);o.start(t0);o.stop(t0+dur+0.02)}
+function tickSound(){if(!soundOn||!ac)return;const t=ac.currentTime;tone(2200,t,0.035,'square',0.08,900);tone(600,t,0.05,'triangle',0.12,300)}
+function winSound(){if(!soundOn||!audio())return;const t=ac.currentTime+0.02;
+  [523.25,659.25,783.99,1046.5].forEach((f,k)=>tone(f,t+k*0.11,0.22,'triangle',0.22));
+  [523.25,659.25,783.99,1046.5].forEach(f=>tone(f,t+0.48,0.9,'triangle',0.13));
+  [1568,2093,2637,3136].forEach((f,k)=>tone(f,t+0.5+k*0.07,0.25,'sine',0.06))}
+function setSound(on){soundOn=on;try{localStorage.setItem('fw-sound',on?'on':'off')}catch(e){}const b=$('sndBtn');b.textContent=on?'صوت: شغّال':'صوت: مطفي';b.setAttribute('aria-pressed',on)}
+setSound(soundOn);
+$('sndBtn').addEventListener('click',()=>{setSound(!soundOn);if(soundOn){audio();tickSound()}});
+
 // pointer ticks while spinning
 let lastSlice=-1,tickOn=false;
 function watch(){
@@ -204,7 +219,7 @@ function watch(){
   const m=getComputedStyle(cv).transform;let ang=0;
   if(m&&m!=='none'){const v=m.match(/matrix\(([^)]+)\)/);if(v){const p=v[1].split(',').map(Number);ang=Math.atan2(p[1],p[0])*180/Math.PI}}
   const n=dishes.length||1,a=360/n,sl=Math.floor((((-ang)%360+360)%360)/a);
-  if(sl!==lastSlice){lastSlice=sl;pin.classList.remove('tick');void pin.getBoundingClientRect();pin.classList.add('tick')}
+  if(sl!==lastSlice){if(lastSlice!==-1)tickSound();lastSlice=sl;pin.classList.remove('tick');void pin.getBoundingClientRect();pin.classList.add('tick')}
   requestAnimationFrame(watch);
 }
 
@@ -235,10 +250,11 @@ function spin(){
   const cur=((rot%360)+360)%360;
   rot+=((target-cur+360)%360)+360*6;
   cv.style.transform=`rotate(${rot}deg)`;
+  audio();lastSlice=-1;
   if(!reduce){tickOn=true;requestAnimationFrame(watch)}
   const done=()=>{spinning=false;tickOn=false;wrap.classList.remove('spin');btn.disabled=!dishes.length;
     res.innerHTML='<small>اليوم منطبخ</small><div class="win"><b></b></div>';res.querySelector('b').textContent=pick;
-    void res.offsetWidth;res.className='pop';confetti();
+    void res.offsetWidth;res.className='pop';confetti();winSound();
     hist.unshift({d:pick,t:Date.now()});hist=hist.slice(0,10);save('fw-history',hist);renderHist(true)};
   if(reduce)done();else setTimeout(done,5300);
 }
