@@ -198,25 +198,30 @@ function renderChips(){
 }
 function refresh(){draw();renderChips();btn.disabled=spinning||!dishes.length;if(!dishes.length&&!spinning){res.className='';res.innerHTML='<small>الدولاب فاضي، زيد أكلات</small>'}}
 
-// sound (Web Audio, no files)
-let ac=null,soundOn=(()=>{try{return localStorage.getItem('fw-sound')!=='off'}catch(e){return true}})();
-const SILENT='data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';let unlocked=false,master=null;
-try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
-function audio(){if(!soundOn)return null;try{if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=1.6;master.connect(ac.destination)}if(ac.state!=='running')ac.resume().catch(()=>{})}catch(e){ac=null}return ac}
-function unlock(){if(unlocked||!soundOn)return;const a=audio();if(!a)return;unlocked=true;
-  try{const el=new Audio(SILENT);el.setAttribute('playsinline','');el.volume=0.01;el.play().catch(()=>{})}catch(e){}
-  try{const b=a.createBuffer(1,1,22050),src=a.createBufferSource();src.buffer=b;src.connect(a.destination);src.start(0)}catch(e){}}
-for(const ev of['pointerdown','touchend','click','keydown'])addEventListener(ev,unlock,true);
-function tone(f,t0,dur,type,vol,f2){const a=ac;if(!a)return;const o=a.createOscillator(),g=a.createGain();o.type=type;o.frequency.setValueAtTime(f,t0);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t0+dur);
-  g.gain.setValueAtTime(0.0001,t0);g.gain.exponentialRampToValueAtTime(vol,t0+0.008);g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);o.connect(g).connect(master||a.destination);o.start(t0);o.stop(t0+dur+0.02)}
-function tickSound(){if(!soundOn||!ac||ac.state!=='running')return;const t=ac.currentTime;tone(2200,t,0.04,'square',0.18,900);tone(650,t,0.06,'triangle',0.3,300)}
-function winSound(){if(!soundOn||!audio())return;const t=ac.currentTime+0.02;
-  [523.25,659.25,783.99,1046.5].forEach((f,k)=>{tone(f,t+k*0.11,0.25,'triangle',0.4);tone(f*2,t+k*0.11,0.2,'sine',0.1)});
-  [523.25,659.25,783.99,1046.5].forEach(f=>tone(f,t+0.48,1,'sawtooth',0.07));[523.25,659.25,783.99,1046.5].forEach(f=>tone(f,t+0.48,1,'triangle',0.2));
-  [1568,2093,2637,3136].forEach((f,k)=>tone(f,t+0.5+k*0.07,0.3,'sine',0.12))}
+// sound: pre-rendered WAV clips played with <audio>, which iPhone plays even in silent mode
+let soundOn=(()=>{try{return localStorage.getItem('fw-sound')!=='off'}catch(e){return true}})();
+const SR=22050;
+function wav(f){const n=f.length,buf=new ArrayBuffer(44+n*2),v=new DataView(buf);const w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,SR,true);v.setUint32(28,SR*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++){const x=Math.max(-1,Math.min(1,f[i]));v.setInt16(44+i*2,x*32767,true)}return URL.createObjectURL(new Blob([buf],{type:'audio/wav'}))}
+function synth(len,notes){const f=new Float32Array(Math.floor(len*SR));notes.forEach(([fr,t0,d,vol,type,fr2])=>{const s0=Math.floor(t0*SR),n=Math.floor(d*SR);let ph=0;
+  for(let i=0;i<n&&s0+i<f.length;i++){const p=i/n,fq=fr2?fr*Math.pow(fr2/fr,p):fr;ph+=fq/SR;const env=Math.min(1,i/(0.005*SR))*Math.pow(1-p,2);
+    const x=type==='sq'?(ph%1<.5?1:-1):type==='tri'?(4*Math.abs(ph%1-.5)-1):Math.sin(2*Math.PI*ph);f[s0+i]+=x*vol*env}});return f}
+const C=[523.25,659.25,783.99,1046.5];
+const TICK=wav(synth(0.07,[[2200,0,0.04,0.35,'sq',900],[650,0,0.065,0.6,'tri',300]]));
+const WIN=wav(synth(1.7,[...C.map((f,k)=>[f,k*0.11,0.28,0.45,'tri']),...C.map((f,k)=>[f*2,k*0.11,0.2,0.12,'sin']),...C.map(f=>[f,0.48,1.15,0.2,'tri']),...[1568,2093,2637,3136].map((f,k)=>[f,0.5+k*0.07,0.35,0.14,'sin'])]));
+const mk=src=>{const e=new Audio(src);e.preload='auto';e.setAttribute('playsinline','');return e};
+const ticks=Array.from({length:8},()=>mk(TICK));const winEl=mk(WIN);let ti=0,unlocked=false;
+function unlock(){if(unlocked||!soundOn)return;unlocked=true;
+  [...ticks,winEl].forEach(e=>{e.muted=true;const p=e.play();if(p&&p.then)p.then(()=>{e.pause();e.currentTime=0;e.muted=false}).catch(()=>{e.muted=false;unlocked=false});else{e.pause();e.muted=false}})}
+for(const ev of['touchend','pointerdown','click','keydown'])addEventListener(ev,unlock,true);
+function play(e){try{e.currentTime=0;const p=e.play();if(p&&p.catch)p.catch(()=>{})}catch(x){}}
+function tickSound(){if(!soundOn)return;play(ticks[ti]);ti=(ti+1)%ticks.length}
+function winSound(){if(!soundOn)return;play(winEl)}
+function audio(){unlock()}
 function setSound(on){soundOn=on;try{localStorage.setItem('fw-sound',on?'on':'off')}catch(e){}const b=$('sndBtn');b.textContent=on?'صوت: شغّال':'صوت: مطفي';b.setAttribute('aria-pressed',on)}
 setSound(soundOn);
-$('sndBtn').addEventListener('click',()=>{setSound(!soundOn);if(soundOn){unlocked=false;unlock();setTimeout(tickSound,60)}});
+$('sndBtn').addEventListener('click',()=>{setSound(!soundOn);if(soundOn){unlocked=false;unlock();setTimeout(tickSound,120)}});
 
 // pointer ticks while spinning
 let lastSlice=-1,tickOn=false;
