@@ -210,18 +210,32 @@ function synth(len,notes){const f=new Float32Array(Math.floor(len*SR));notes.for
 const C=[523.25,659.25,783.99,1046.5];
 const TICK=wav(synth(0.07,[[2200,0,0.04,0.35,'sq',900],[650,0,0.065,0.6,'tri',300]]));
 const WIN=wav(synth(1.7,[...C.map((f,k)=>[f,k*0.11,0.28,0.45,'tri']),...C.map((f,k)=>[f*2,k*0.11,0.2,0.12,'sin']),...C.map(f=>[f,0.48,1.15,0.2,'tri']),...[1568,2093,2637,3136].map((f,k)=>[f,0.5+k*0.07,0.35,0.14,'sin'])]));
+// low-latency playback through Web Audio; a looping near-silent <audio> keeps iPhone's audio
+// session in "playback" mode so Web Audio is not muted by the silent switch
+try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+const TICKF=synth(0.07,[[2200,0,0.04,0.35,'sq',900],[650,0,0.065,0.6,'tri',300]]);
+const WINF=synth(1.7,[...C.map((f,k)=>[f,k*0.11,0.28,0.45,'tri']),...C.map((f,k)=>[f*2,k*0.11,0.2,0.12,'sin']),...C.map(f=>[f,0.48,1.15,0.2,'tri']),...[1568,2093,2637,3136].map((f,k)=>[f,0.5+k*0.07,0.35,0.14,'sin'])]);
+const quiet=new Float32Array(SR);for(let i=0;i<SR;i++)quiet[i]=(Math.random()-.5)*0.0004;
+const loopEl=new Audio(wav(quiet));loopEl.loop=true;loopEl.setAttribute('playsinline','');loopEl.preload='auto';
 const mk=src=>{const e=new Audio(src);e.preload='auto';e.setAttribute('playsinline','');return e};
-const ticks=Array.from({length:8},()=>mk(TICK));const winEl=mk(WIN);let ti=0,unlocked=false;
-function unlock(){if(unlocked||!soundOn)return;unlocked=true;
-  [...ticks,winEl].forEach(e=>{e.muted=true;const p=e.play();if(p&&p.then)p.then(()=>{e.pause();e.currentTime=0;e.muted=false}).catch(()=>{e.muted=false;unlocked=false});else{e.pause();e.muted=false}})}
+const ticks=Array.from({length:6},()=>mk(TICK));const winEl=mk(WIN);let ti=0,unlocked=false,ac=null,tb=null,wb=null;
+function buf(f){const b=ac.createBuffer(1,f.length,SR);b.getChannelData(0).set(f);return b}
+function unlock(){if(!soundOn)return;
+  try{const p=loopEl.play();if(p&&p.catch)p.catch(()=>{})}catch(e){}
+  try{if(!ac){const AC=window.AudioContext||window.webkitAudioContext;ac=new AC({latencyHint:'interactive'});tb=buf(TICKF);wb=buf(WINF)}
+    if(ac.state!=='running')ac.resume().catch(()=>{});
+    if(!unlocked){const s=ac.createBufferSource();s.buffer=ac.createBuffer(1,1,SR);s.connect(ac.destination);s.start(0)}}catch(e){ac=null}
+  unlocked=true}
 for(const ev of['touchend','pointerdown','click','keydown'])addEventListener(ev,unlock,true);
+document.addEventListener('visibilitychange',()=>{try{if(document.hidden)loopEl.pause();else if(unlocked&&soundOn)loopEl.play().catch(()=>{})}catch(e){}});
+function playBuf(b){const s=ac.createBufferSource(),g=ac.createGain();g.gain.value=1.4;s.buffer=b;s.connect(g).connect(ac.destination);s.start(0)}
 function play(e){try{e.currentTime=0;const p=e.play();if(p&&p.catch)p.catch(()=>{})}catch(x){}}
-function tickSound(){if(!soundOn)return;play(ticks[ti]);ti=(ti+1)%ticks.length}
-function winSound(){if(!soundOn)return;play(winEl)}
+function tickSound(){if(!soundOn)return;if(ac&&ac.state==='running')playBuf(tb);else{play(ticks[ti]);ti=(ti+1)%ticks.length}}
+function winSound(){if(!soundOn)return;if(ac&&ac.state==='running')playBuf(wb);else play(winEl)}
 function audio(){unlock()}
 function setSound(on){soundOn=on;try{localStorage.setItem('fw-sound',on?'on':'off')}catch(e){}const b=$('sndBtn');b.textContent=on?'صوت: شغّال':'صوت: مطفي';b.setAttribute('aria-pressed',on)}
 setSound(soundOn);
-$('sndBtn').addEventListener('click',()=>{setSound(!soundOn);if(soundOn){unlocked=false;unlock();setTimeout(tickSound,120)}});
+$('sndBtn').addEventListener('click',()=>{setSound(!soundOn);if(soundOn){unlock();setTimeout(tickSound,80)}else{try{loopEl.pause()}catch(e){}}});
 
 // pointer ticks while spinning
 let lastSlice=-1,tickOn=false;
